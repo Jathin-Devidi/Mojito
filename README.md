@@ -51,12 +51,14 @@ Mojito/
 │   └── mojito/
 │       ├── __init__.mojo          # Package exports
 │       ├── aggregator.mojo        # ClientUpdate, Aggregator, FedAvg
-│       └── local_training.mojo    # FederatedClient local training logic
+│       ├── local_training.mojo    # FederatedClient local training logic
+│       └── registry.mojo          # ClientRegistry: Find stage client selection
 ├── examples/
 │   └── local_training_spike.mojo  # Runnable local training simulation
 └── tests/
     ├── test_aggregator.mojo
     ├── test_local_training.mojo
+    ├── test_registry.mojo
     └── test_train_local.mojo
 ```
 
