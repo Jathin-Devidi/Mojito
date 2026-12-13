@@ -1,6 +1,16 @@
 from std.collections import List
 from std.testing import TestSuite, assert_almost_equal, assert_equal, assert_false, assert_true
-from mojito_aggregator import ClientUpdate
+from mojito_aggregator import Aggregator, ClientUpdate
+
+
+struct _DummyAggregator(Aggregator):
+    fn __init__(out self):
+        pass
+
+    fn aggregate(self, updates: List[ClientUpdate]) raises -> List[Float32]:
+        if len(updates) == 0:
+            raise Error("Empty updates")
+        return updates[0].delta.copy()
 
 
 def test_client_update_initialization() raises:
@@ -41,6 +51,21 @@ def test_client_update_list_copy_and_failure_flag() raises:
     var copied = updates.copy()
     assert_equal(len(copied), 2)
     assert_almost_equal(copied[0].delta[1], Float32(2.0), atol=1e-7)
+
+
+def test_aggregator_trait_conformance() raises:
+    var d = List[Float32](capacity=2)
+    d.append(0.5)
+    d.append(-0.5)
+
+    var updates = List[ClientUpdate](capacity=1)
+    updates.append(ClientUpdate("c1", d^, 5))
+
+    var agg = _DummyAggregator()
+    var out = agg.aggregate(updates)
+    assert_equal(len(out), 2)
+    assert_almost_equal(out[0], Float32(0.5), atol=1e-7)
+    assert_almost_equal(out[1], Float32(-0.5), atol=1e-7)
 
 
 def main() raises:
