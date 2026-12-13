@@ -1,6 +1,6 @@
 from std.collections import List
 from std.testing import TestSuite, assert_almost_equal, assert_equal, assert_raises, assert_true
-from mojito_local_training import FederatedClient
+from mojito.local_training import FederatedClient
 
 
 def _make_data(n: Int, dim: Int) -> Tuple[List[Float32], List[Float32]]:

@@ -218,7 +218,11 @@ _bmad
 .codex
 .cursor
 .vscode
+.agent
 _paper
 # pixi environments
 .pixi/*
 !.pixi/config.toml
+
+# Mojo packages
+*.mojopkg

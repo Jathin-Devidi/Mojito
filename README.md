@@ -42,11 +42,32 @@ On macOS with Apple Silicon, the same steps work: `pixi.toml` also lists the `os
 
 ---
 
+## Project Structure
+
+```text
+Mojito/
+├── pixi.toml
+├── src/
+│   └── mojito/
+│       ├── __init__.mojo          # Package exports
+│       ├── aggregator.mojo        # ClientUpdate, Aggregator, FedAvg
+│       └── local_training.mojo    # FederatedClient local training logic
+├── examples/
+│   └── local_training_spike.mojo  # Runnable local training simulation
+└── tests/
+    ├── test_aggregator.mojo
+    ├── test_local_training.mojo
+    └── test_train_local.mojo
+```
+
+---
+
 ## Technical Spike: Local Training Loop
 
 The project recently reached a milestone with the implementation of a pure Mojo local training loop:
 
-- **File:** `mojito_local_training.mojo`
+- **Library:** `src/mojito/local_training.mojo`
+- **Spike Entrypoint:** `examples/local_training_spike.mojo`
 - **Features:** 
     - **SIMD-Optimized:** Direct hardware mapping for weight updates.
     - **No Python Overhead:** 100% Mojo-native code for minimal container footprints.
@@ -54,16 +75,39 @@ The project recently reached a milestone with the implementation of a pure Mojo 
 
 ### Running the Spike
 
-If you have Mojo installed, you can run the local training simulation directly:
+If you have Pixi and Mojo installed, you can run the local training simulation with:
 
 ```bash
-mojo run mojito_local_training.mojo
+pixi run spike
+```
+
+Or directly with Mojo:
+
+```bash
+mojo run -I src examples/local_training_spike.mojo
 ```
 
 To build a standalone binary for containerized deployment:
 
 ```bash
-mojo build mojito_local_training.mojo
+pixi run build
+# or: mojo build -I src examples/local_training_spike.mojo -o build/mojito_spike
+```
+
+### Running Tests
+
+Run the full test suite via Pixi:
+
+```bash
+pixi run test
+```
+
+Or run individual test modules directly with Mojo:
+
+```bash
+mojo run -I src tests/test_aggregator.mojo
+mojo run -I src tests/test_local_training.mojo
+mojo run -I src tests/test_train_local.mojo
 ```
 
 ---

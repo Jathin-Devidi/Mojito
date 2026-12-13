@@ -6,6 +6,13 @@ platforms = ["linux-64", "osx-arm64"]
 version = "0.1.0"
 
 [tasks]
+test-aggregator = "mojo run -I src tests/test_aggregator.mojo"
+test-local-training = "mojo run -I src tests/test_local_training.mojo"
+test-train-local = "mojo run -I src tests/test_train_local.mojo"
+test = { depends-on = ["test-aggregator", "test-local-training", "test-train-local"] }
+spike = "mojo run -I src examples/local_training_spike.mojo"
+build = "mkdir -p build && mojo build -I src examples/local_training_spike.mojo -o build/mojito_spike"
+package = "mkdir -p build && mojo package src/mojito -o build/mojito.mojopkg"
 
 [dependencies]
 mojo = ">=0.26.2.0,<0.27"

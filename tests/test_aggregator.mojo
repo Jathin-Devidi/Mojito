@@ -7,7 +7,7 @@ from std.testing import (
     assert_raises,
     assert_true,
 )
-from mojito_aggregator import Aggregator, ClientUpdate, FedAvg
+from mojito.aggregator import Aggregator, ClientUpdate, FedAvg
 
 
 struct _DummyAggregator(Aggregator):
