@@ -66,7 +66,57 @@ struct FederatedClient:
 
         return delta^
 
-fn main():
+    fn _batch_step(mut self, features: List[Float32], labels: List[Float32], start: Int, count: Int, dim: Int) -> Float32:
+        """
+        One gradient-descent step on a linear model with squared loss, using the
+        examples start .. start + count - 1. Returns the sum of squared errors
+        before the update.
+        """
+        var grad = List[Float32](capacity=dim)
+        for _ in range(dim):
+            grad.append(0.0)
+        var sq_err_sum: Float32 = 0.0
+        for i in range(start, start + count):
+            var pred: Float32 = 0.0
+            for j in range(dim):
+                pred += self.weights[j] * features[i * dim + j]
+            var err = pred - labels[i]
+            sq_err_sum += err * err
+            for j in range(dim):
+                grad[j] += 2.0 * err * features[i * dim + j] / Float32(count)
+        for j in range(dim):
+            self.weights[j] -= self.learning_rate * grad[j]
+        return sq_err_sum
+
+    fn train_local(mut self, features: List[Float32], labels: List[Float32], epochs: Int, batch_size: Int) raises -> Float32:
+        """
+        Local training on a linear model with squared loss: `epochs` passes over
+        the local data in minibatches of `batch_size` (the last batch may be smaller).
+        features is row-major with len(self.weights) values per example.
+        Returns the mean squared error over the last epoch, measured before each update.
+        """
+        var dim = len(self.weights)
+        var n = len(labels)
+        if n == 0:
+            raise Error("train_local: no examples")
+        if len(features) != n * dim:
+            raise Error("train_local: len(features) must equal len(labels) * len(weights)")
+        if epochs < 1 or batch_size < 1:
+            raise Error("train_local: epochs and batch_size must be at least 1")
+        var last_loss: Float32 = 0.0
+        for _ in range(epochs):
+            var total: Float32 = 0.0
+            var start = 0
+            while start < n:
+                var count = batch_size
+                if start + count > n:
+                    count = n - start
+                total += self._batch_step(features, labels, start, count, dim)
+                start += count
+            last_loss = total / Float32(n)
+        return last_loss
+
+fn main() raises:
     print("--- Mojito Local Training Spike ---")
 
     var size = 1024
@@ -87,3 +137,27 @@ fn main():
         client.local_train_step(local_features, local_labels)
 
     print("Local training complete. Ready for gradient collection.")
+
+    # Real local training on a small synthetic regression problem
+    print("--- Real local training (linear model, squared loss) ---")
+    var dim = 8
+    var n = 200
+    var features = List[Float32](capacity=n * dim)
+    var labels = List[Float32](capacity=n)
+    for i in range(n):
+        var y: Float32 = 0.0
+        for j in range(dim):
+            var x = Float32((i * 7 + j * 13) % 10) / 10.0 - 0.5
+            features.append(x)
+            y += x * Float32(j + 1) * 0.1
+        labels.append(y)
+
+    var trainer = FederatedClient(dim, 0.3)
+    var original = List[Float32](capacity=dim)
+    for j in range(dim):
+        original.append(trainer.weights[j])
+    for r in range(5):
+        var loss = trainer.train_local(features, labels, 1, n)
+        print("Round", r, "loss", loss)
+    var delta = trainer.get_parameter_delta(original)
+    print("Delta length:", len(delta), "first value:", delta[0])
