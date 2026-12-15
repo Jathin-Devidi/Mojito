@@ -1,4 +1,7 @@
 from std.collections import List
+from std.math import isinf, isnan
+
+from .aggregator import ClientUpdate
 
 
 struct FederatedClient:
@@ -116,3 +119,21 @@ struct FederatedClient:
                 start += count
             last_loss = total / Float32(n)
         return last_loss
+
+    fn build_update(
+        self,
+        client_id: String,
+        original_weights: List[Float32],
+        example_count: Int,
+    ) raises -> ClientUpdate:
+        """
+        Builds the update to send back after local training. If training diverged
+        (any delta value is NaN or Inf), returns an update with success = False
+        and no delta, so the aggregator skips it instead of being corrupted.
+        Raises on a length mismatch, like get_parameter_delta.
+        """
+        var delta = self.get_parameter_delta(original_weights)
+        for i in range(len(delta)):
+            if isnan(delta[i]) or isinf(delta[i]):
+                return ClientUpdate(client_id, List[Float32](), example_count, False)
+        return ClientUpdate(client_id, delta^, example_count, True)
