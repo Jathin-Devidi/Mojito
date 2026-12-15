@@ -1,6 +1,7 @@
 from std.collections import List
 from std.testing import TestSuite, assert_almost_equal, assert_equal, assert_raises, assert_true
 from mojito.local_training import FederatedClient
+from mojito.aggregator import ClientUpdate, FedAvg
 
 
 def _make_data(n: Int, dim: Int) -> Tuple[List[Float32], List[Float32]]:
@@ -106,6 +107,71 @@ def test_bad_epochs_or_batch_size_raises() raises:
         _ = client.train_local(data[0], data[1], 0, 5)
     with assert_raises(contains="at least 1"):
         _ = client.train_local(data[0], data[1], 1, 0)
+
+
+def test_build_update_healthy_client() raises:
+    # Same reference values as test_delta_after_five_rounds_per_index (NumPy)
+    var expected = List[Float32](capacity=8)
+    expected.append(0.05113804)
+    expected.append(-0.01436522)
+    expected.append(-0.01941605)
+    expected.append(0.06239272)
+    expected.append(0.07174203)
+    expected.append(-0.00043225)
+    expected.append(0.06626593)
+    expected.append(0.12140737)
+    var data = _make_data(200, 8)
+    var client = FederatedClient(8, 0.3)
+    var original = client.weights.copy()
+    for _ in range(5):
+        _ = client.train_local(data[0], data[1], 1, 200)
+    var update = client.build_update("client_a", original, 200)
+    assert_true(update.success)
+    assert_equal(update.client_id, "client_a")
+    assert_equal(update.example_count, 200)
+    assert_equal(len(update.delta), 8)
+    for j in range(8):
+        assert_almost_equal(update.delta[j], expected[j], atol=1e-6)
+
+
+def test_build_update_marks_diverged_client_failed() raises:
+    # On this data, training is stable only for learning rates below about 4.3;
+    # a NumPy float32 run at lr 20.0 became non-finite after 43 epochs.
+    var data = _make_data(200, 8)
+    var client = FederatedClient(8, 20.0)
+    var original = client.weights.copy()
+    _ = client.train_local(data[0], data[1], 100, 200)
+    var update = client.build_update("diverged", original, 200)
+    assert_true(not update.success)
+    assert_equal(len(update.delta), 0)
+    assert_equal(update.example_count, 200)
+    assert_equal(update.client_id, "diverged")
+
+
+def test_build_update_length_mismatch_raises() raises:
+    var client = FederatedClient(8, 0.3)
+    var wrong = List[Float32](capacity=7)
+    wrong.resize(7, 0.0)
+    with assert_raises(contains="length mismatch"):
+        _ = client.build_update("c", wrong, 10)
+
+
+def test_failed_update_is_skipped_by_fedavg() raises:
+    var data = _make_data(200, 8)
+    var good = FederatedClient(8, 0.3)
+    var good_original = good.weights.copy()
+    _ = good.train_local(data[0], data[1], 1, 200)
+    var bad = FederatedClient(8, 20.0)
+    var bad_original = bad.weights.copy()
+    _ = bad.train_local(data[0], data[1], 100, 200)
+    var updates = List[ClientUpdate]()
+    updates.append(good.build_update("good", good_original, 200))
+    updates.append(bad.build_update("bad", bad_original, 200))
+    var result = FedAvg().aggregate(updates)
+    var expected = good.get_parameter_delta(good_original)
+    assert_equal(len(result), 8)
+    for j in range(8):
+        assert_almost_equal(result[j], expected[j], atol=1e-6)
 
 
 def main() raises:
