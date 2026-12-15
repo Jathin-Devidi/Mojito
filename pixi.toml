@@ -9,9 +9,10 @@ version = "0.1.0"
 test-aggregator = "mojo run -I src tests/test_aggregator.mojo"
 test-local-training = "mojo run -I src tests/test_local_training.mojo"
 test-train-local = "mojo run -I src tests/test_train_local.mojo"
+test-privacy = "mojo run -I src tests/test_privacy.mojo"
 test-federated-round = "mojo run -I src tests/test_federated_round.mojo"
 test-registry = "mojo run -I src tests/test_registry.mojo"
-test = { depends-on = ["test-aggregator", "test-local-training", "test-train-local", "test-federated-round", "test-registry"] }
+test = { depends-on = ["test-aggregator", "test-local-training", "test-train-local", "test-federated-round", "test-registry", "test-privacy"] }
 spike = "mojo run -I src examples/local_training_spike.mojo"
 build = "mkdir -p build && mojo build -I src examples/local_training_spike.mojo -o build/mojito_spike"
 package = "mkdir -p build && mojo package src/mojito -o build/mojito.mojopkg"
