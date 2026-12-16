@@ -5,6 +5,7 @@ from .aggregator import (
     FedAvg,
     apply_update,
 )
+from .health import ClientHealth
 from .local_training import FederatedClient
 from .privacy import (
     add_gaussian_noise,
