@@ -1,0 +1,174 @@
+from std.collections import List
+from .aggregator import AggregationReport, ClientUpdate, FedAvg, apply_update
+from .local_training import FederatedClient
+from .registry import ClientRegistry
+
+trait RoundClient(Copyable, Movable):
+    fn id(self) -> String:
+        ...
+    fn run_round(mut self, global_weights: List[Float32]) raises -> ClientUpdate:
+        ...
+
+struct LocalClientRunner(RoundClient, Copyable, Movable):
+    var client_id: String
+    var learning_rate: Float32
+    var features: List[Float32]
+    var labels: List[Float32]
+    var epochs: Int
+    var batch_size: Int
+    fn __init__(
+        out self,
+        client_id: String,
+        learning_rate: Float32,
+        var features: List[Float32],
+        var labels: List[Float32],
+        epochs: Int,
+        batch_size: Int,
+    ) raises:
+        if len(client_id) == 0 or epochs < 1 or batch_size < 1 or len(labels) == 0:
+            raise Error("LocalClientRunner: invalid configuration")
+        if len(features) % len(labels) != 0:
+            raise Error("LocalClientRunner: features length must be divisible by labels")
+        self.client_id = client_id
+        self.learning_rate = learning_rate
+        self.features = features^
+        self.labels = labels^
+        self.epochs = epochs
+        self.batch_size = batch_size
+    fn id(self) -> String:
+        return self.client_id
+
+    fn run_round(mut self, global_weights: List[Float32]) raises -> ClientUpdate:
+        var dim = len(global_weights)
+        if len(self.features) != len(self.labels) * dim:
+            raise Error("LocalClientRunner: global_weights length mismatch")
+        var client = FederatedClient(dim, self.learning_rate)
+        client.weights = global_weights.copy()
+        _ = client.train_local(self.features, self.labels, self.epochs, self.batch_size)
+        return client.build_update(self.client_id, global_weights, len(self.labels))
+
+struct RoundConfig(Copyable, Movable):
+    var clients_per_round: Int
+    var min_clients: Int
+    var round_seed: UInt64
+    var max_responses: Int
+    fn __init__(
+        out self,
+        clients_per_round: Int,
+        min_clients: Int,
+        round_seed: UInt64,
+        max_responses: Int = 0,
+    ) raises:
+        if min_clients < 1 or min_clients > clients_per_round or max_responses < 0:
+            raise Error("RoundConfig: invalid selection or response bounds")
+        self.clients_per_round = clients_per_round
+        self.min_clients = min_clients
+        self.round_seed = round_seed
+        self.max_responses = max_responses
+
+struct RoundMetrics(Copyable, Movable):
+    var round_index: Int
+    var selected_count: Int
+    var responded_count: Int
+    var accepted_count: Int
+    var skipped_count: Int
+    var accepted_client_ids: List[String]
+    var skipped_client_ids: List[String]
+    fn __init__(
+        out self,
+        round_index: Int,
+        selected_count: Int,
+        responded_count: Int,
+        accepted_count: Int,
+        skipped_count: Int,
+        var accepted_client_ids: List[String],
+        var skipped_client_ids: List[String],
+    ):
+        self.round_index = round_index
+        self.selected_count = selected_count
+        self.responded_count = responded_count
+        self.accepted_count = accepted_count
+        self.skipped_count = skipped_count
+        self.accepted_client_ids = accepted_client_ids^
+        self.skipped_client_ids = skipped_client_ids^
+fn _find_client_index[C: RoundClient](clients: List[C], client_id: String) -> Int:
+    for i in range(len(clients)):
+        if clients[i].id() == client_id:
+            return i
+    return -1
+
+struct FederatedOrchestrator[C: RoundClient](Movable):
+    var weights: List[Float32]
+    var round_index: Int
+
+    fn __init__(out self, var initial_weights: List[Float32]) raises:
+        if len(initial_weights) == 0:
+            raise Error("FederatedOrchestrator: initial_weights cannot be empty")
+        self.weights = initial_weights^
+        self.round_index = 0
+    fn run_round(
+        mut self,
+        mut registry: ClientRegistry,
+        mut clients: List[Self.C],
+        config: RoundConfig,
+    ) raises -> RoundMetrics:
+        var selected_ids = registry.select(
+            config.clients_per_round, config.min_clients, config.round_seed
+        )
+        var selected_count = len(selected_ids)
+        var limit = selected_count
+        if config.max_responses > 0 and config.max_responses < limit:
+            limit = config.max_responses
+        var updates = List[ClientUpdate](capacity=limit)
+        var pre_skipped = List[String]()
+        var responded = 0
+        for i in range(selected_count):
+            var cid = selected_ids[i]
+            if i >= limit:
+                pre_skipped.append(cid)
+                continue
+            var idx = _find_client_index(clients, cid)
+            if idx == -1:
+                pre_skipped.append(cid)
+                continue
+            updates.append(clients[idx].run_round(self.weights))
+            responded += 1
+        if responded < config.min_clients:
+            raise Error("FederatedOrchestrator: insufficient responses")
+        var report: AggregationReport = FedAvg().aggregate_with_report(updates)
+        apply_update(self.weights, report.delta)
+        var skipped_ids = List[String]()
+        for i in range(len(pre_skipped)):
+            skipped_ids.append(pre_skipped[i])
+        for i in range(len(report.skipped_client_ids)):
+            skipped_ids.append(report.skipped_client_ids[i])
+        var accepted_ids = List[String](capacity=report.accepted_count)
+        for i in range(len(updates)):
+            var cid = updates[i].client_id
+            var skip = False
+            for j in range(len(report.skipped_client_ids)):
+                if report.skipped_client_ids[j] == cid:
+                    skip = True
+                    break
+            if not skip:
+                accepted_ids.append(cid)
+        var r_idx = self.round_index
+        self.round_index += 1
+        return RoundMetrics(r_idx, selected_count, responded, report.accepted_count, len(skipped_ids), accepted_ids^, skipped_ids^)
+    fn run_rounds(
+        mut self,
+        mut registry: ClientRegistry,
+        mut clients: List[Self.C],
+        num_rounds: Int,
+        clients_per_round: Int,
+        min_clients: Int,
+        base_seed: UInt64,
+        max_responses: Int = 0,
+    ) raises -> List[RoundMetrics]:
+        if num_rounds < 1:
+            raise Error("FederatedOrchestrator: num_rounds must be >= 1")
+        var history = List[RoundMetrics](capacity=num_rounds)
+        for r in range(num_rounds):
+            var cfg = RoundConfig(clients_per_round, min_clients, base_seed + UInt64(r), max_responses)
+            history.append(self.run_round(registry, clients, cfg))
+        return history^
