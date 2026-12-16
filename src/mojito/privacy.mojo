@@ -1,29 +1,44 @@
 from std.collections import List
-from std.math import sqrt
+from std.math import isinf, isnan, sqrt
 from std.random import randn_float64
 
 
-fn l2_norm(values: List[Float32]) -> Float32:
-    """Euclidean (L2) norm of a vector."""
-    var total: Float32 = 0.0
+fn _l2_norm_f64(values: List[Float32]) -> Float64:
+    """L2 norm accumulated in Float64, so large finite values do not overflow."""
+    var total: Float64 = 0.0
     for i in range(len(values)):
-        total += values[i] * values[i]
+        var v = Float64(values[i])
+        total += v * v
     return sqrt(total)
+
+
+fn l2_norm(values: List[Float32]) -> Float32:
+    """Euclidean (L2) norm of a vector, accumulated in Float64."""
+    return Float32(_l2_norm_f64(values))
+
+
+fn _check_finite(values: List[Float32], who: String) raises:
+    for i in range(len(values)):
+        if isnan(values[i]) or isinf(values[i]):
+            raise Error(who + ": delta contains NaN or Inf")
 
 
 fn clip_delta(delta: List[Float32], clip_norm: Float32) raises -> List[Float32]:
     """
     Scales delta down so that its L2 norm is at most clip_norm.
     A delta that is already small enough is returned unchanged.
+    Raises if the delta contains NaN or Inf.
     """
     if clip_norm <= 0.0:
         raise Error("clip_delta: clip_norm must be positive")
+    _check_finite(delta, "clip_delta")
     var out = delta.copy()
-    var norm = l2_norm(delta)
-    if norm > clip_norm:
-        var scale = clip_norm / norm
+    var norm = _l2_norm_f64(delta)
+    var limit = Float64(clip_norm)
+    if norm > limit:
+        var scale = limit / norm
         for i in range(len(out)):
-            out[i] = out[i] * scale
+            out[i] = Float32(Float64(out[i]) * scale)
     return out^
 
 

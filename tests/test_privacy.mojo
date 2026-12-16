@@ -83,5 +83,28 @@ def test_noise_matches_configured_std() raises:
     assert_true(abs(sample_std - 2.0) < 0.06)
 
 
+def test_clip_handles_large_finite_values() raises:
+    # The squares of these values overflow Float32, but the delta is finite and valid
+    var out = clip_delta(_vec2(3e30, 4e30), 1.0)
+    assert_almost_equal(out[0], Float32(0.6), atol=1e-6)
+    assert_almost_equal(out[1], Float32(0.8), atol=1e-6)
+
+
+def test_l2_norm_large_finite_values() raises:
+    assert_almost_equal(l2_norm(_vec2(3e30, 4e30)), Float32(5e30))
+
+
+def test_clip_rejects_non_finite_values() raises:
+    var big: Float32 = 1e30
+    var inf_value = big * big
+    var nan_value = inf_value - inf_value
+    with assert_raises(contains="NaN or Inf"):
+        _ = clip_delta(_vec2(inf_value, 1.0), 1.0)
+    with assert_raises(contains="NaN or Inf"):
+        _ = clip_delta(_vec2(nan_value, 1.0), 1.0)
+    with assert_raises(contains="NaN or Inf"):
+        _ = privatize_delta(_vec2(1.0, inf_value), 1.0, 1.0)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
