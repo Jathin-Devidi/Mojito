@@ -6,4 +6,10 @@ from .aggregator import (
     apply_update,
 )
 from .local_training import FederatedClient
+from .privacy import (
+    add_gaussian_noise,
+    clip_delta,
+    l2_norm,
+    privatize_delta,
+)
 from .registry import ClientRegistry
